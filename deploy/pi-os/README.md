@@ -1,4 +1,4 @@
-# Queen City node on Raspberry Pi OS (Pi 4 + Digirig Mobile + UV-5R)
+# Queen City node on Raspberry Pi OS (Pi 4 + Digirig Mobile + Baofeng BF-F8HP Pro)
 
 The recommended way to host the game over the air. DigiPi is built as a read-only appliance (its changes are erased at reboot), and the game needs writable saves and its own node entry. Keep a DigiPi card around only as a quick known-good test of the radio and Digirig.
 
@@ -11,7 +11,7 @@ On 2026-11-29 the **systemd units** were run on a Pi 4 (Raspberry Pi OS, Debian 
 
 Then, over kernel AX.25, it checked: play, save, resume from another SSID, the one-session lock, a link drop mid-game, a direwolf crash mid-game (the game saved), and automatic recovery about 13 s later.
 
-**What has not been tested yet:** the Digirig and the UV-5R on the air.
+**What has not been tested yet:** the Digirig and the BF-F8HP Pro on the air.
 
 ## 1. Install
 On a fresh **Raspberry Pi OS Lite (64-bit; Bookworm or trixie)** card:
@@ -33,24 +33,44 @@ cp deploy/pi-os/51-qcts-digirig-off.conf ~/.config/wireplumber/wireplumber.conf.
 systemctl --user restart wireplumber       # `wpctl status` should no longer list "USB Audio Device"
 ```
 
-## 2. Radio setup (UV-5R)
-- Program the node frequency. Never 144.39 (APRS). Pick a frequency after checking the local band plan and with local packet users.
-- Menu settings:
-  - **SAVE** (battery save): **OFF**. It eats the start of incoming packets.
-  - **TDR** (dual watch): **OFF**.
-  - **VOX**: **OFF**.
-  - **ROGER**: OFF.
-  - **STE**: OFF.
-  - **TOT**: 60 s or more.
-  - **BEEP**: OFF.
-  - **SQL**: 3–5.
-- **Power: LOW (1 W)** while testing.
-- Run the radio from a **battery eliminator / DC supply**, not the battery, for long sessions. An HT isn't built for a high duty cycle; watch the heat.
+## 2. Radio setup (Baofeng BF-F8HP Pro)
+Menu numbers are from the BTECH BF-F8HP PRO manual (2025). Get there with Menu, the numbers, then Menu (e.g. Menu, 3, 3, Menu for Power Save). Check them against your firmware.
+
+- **Frequency:** program the node frequency into a **memory channel** and run in channel (MR) mode, so a bumped key can't retune it. Never 144.39 (APRS). Pick a frequency after checking the local band plan and with local packet users.
+  - It's a tri-band radio (2 m, 1.25 m, 70 cm). Put the channel on the side the radio transmits on.
+- **Channel settings** (Menu 5, Program Channel):
+  - **Power: Low** while testing. The other levels are Medium and High (about 4–5 W and 7–8 W). Long-press **[3]** also cycles power, so check the icon.
+  - **Bandwidth: Wide.**
+  - **Rx/Tx CTCSS and DCS: Off.**
+  - **Encryption: Off.** Required: Part 97 bans encryption, and it would scramble packets.
+  - **Busy CH. Lockout: Off.** Otherwise the radio silently refuses to key while direwolf thinks it sent.
+- **Radio settings** (Menu 3):
+
+  | # | Setting | Set to | Why |
+  | --- | --- | --- | --- |
+  | 3-2 | Squelch | 3 | The scale is 1–8. Low enough to open on weak stations. |
+  | 3-3 | Power Save | **Off** | Eats the start of incoming packets. |
+  | 3-4 | VOX Switch | **Off** | Packet audio would key the radio. |
+  | 3-7 | TOT | 60 s or more | Long replies run 5–10 s at 1200 baud. |
+  | 3-9 | Voice Prompts | Off | |
+  | 3-10 | Roger Tone | **Off** | Adds a tone to the end of every frame. |
+  | 3-11 | Key Beep | Off | |
+  | 3-14 | Dual Watch | **Off** | Half the time it would be listening somewhere else. |
+  | 3-15 | Auto Lock | On | Locks the keypad when idle. PTT from the Digirig still works. |
+  | 3-16 | Alarm Mode | **On Site** | The two Transmit modes put an alarm on the air if the alarm key is bumped. |
+  | 3-20 | DTMF Side Tone | Off | |
+  | 3-21 | PTT ID | **Off** | Sends a DTMF burst on every key-up. |
+  | 3-24 | Tail Squelch | **Off** | Same as STE: it mangles the end of each transmission. |
+  | 3-29 | DTMF Typing | Off | |
+  | 3-31 | Side Key Disable | **SK Only** | SK1/SK2 can switch to FM broadcast or NOAA, which leaves the node deaf. **Not** "PTT Only" or "SK + PTT": those also disable PTT on the accessory jack, which is how the Digirig keys the radio. |
+
+- **GPS off:** Menu 4-1, or long-press A/B. In GPS mode the radio "cannot make normal calls", and location sharing transmits DTMF.
+- **Power:** the manual's rated duty factor is 50% transmit. A busy node can approach that, so stay on Low and watch the heat. The radio charges over USB-C and can run while charging; for long sessions, run it from a supply rather than the battery.
 
 ## 3. Digirig + audio
 - The Digirig is a USB sound card plus a serial port whose **RTS line keys the radio** (`PTT /dev/ttyUSB0 RTS`).
 - Check `arecord -l`; the card is usually `Device`. If not, edit `ADEVICE` in `/etc/qcts/direwolf.conf`.
-- Use the Digirig's **Baofeng (K-plug) cable**. It needs Digirig Mobile rev 1.6+.
+- Use the Digirig's **Baofeng (K-plug) cable**. It needs Digirig Mobile rev 1.6+. The BF-F8HP Pro has the same 2-pin Kenwood-style speaker/mic jack as the UV-5R; push the plug fully home.
 - **Levels:**
   - Set capture so direwolf shows audio level ~50 on received packets. With the node on, `journalctl -fu qcts-direwolf` prints `audio level = N` for each packet heard.
   - **Start playback low.** The Digirig Mobile is known to over-drive HT mic inputs. Raise it until another station decodes you reliably, then stop.
@@ -66,7 +86,7 @@ systemctl --user restart wireplumber       # `wpctl status` should no longer lis
 3. **Tune `TXDELAY`** in `/etc/qcts/direwolf.conf`, the only place it's set. Apply with `sudo qcts-off && sudo qcts-on`.
    - Start at 40 (400 ms).
    - If the other side misses the start of your frames, go up in steps of 5.
-   - If it's solid, try going down. The UV-5R is slow to switch from TX to RX.
+   - If it's solid, try going down. Baofeng HTs are slow to switch from TX to RX.
 4. Play to the first save, `BYE`, reconnect, and check it resumes.
 5. Pull the other station's power mid-game, reconnect, and check progress was kept.
    - No disconnect reaches the node, so it holds the session until the kernel's link check gives up: about **5 minutes** (T3 = 300 s). The no-RF lab measured 5 min 12 s, and the game saved then.

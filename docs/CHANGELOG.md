@@ -15,6 +15,13 @@
 - **Saves are no longer world-writable.** The `qcts-line` wrapper now sets `umask 027`; the game had inherited umask 0 from ax25d.
 - `install.sh` precompiles the game. `install-station.sh` keeps a tuned `direwolf.conf` (the new template goes to `direwolf.conf.new`).
 - New `51-qcts-digirig-off.conf` keeps PipeWire off the Digirig. PipeWire had made it the Pi's default speaker and microphone.
+- **The radio is now a Baofeng BF-F8HP Pro.** The README's radio section is rewritten from the BTECH manual's menu numbers. Beyond the UV-5R list, it covers:
+  - Encryption off (Part 97).
+  - Busy Channel Lockout off.
+  - Alarm Mode set to On Site (Transmit modes put an alarm on the air).
+  - Side keys disabled with "SK Only", so FM/NOAA can't deafen the node. The PTT-disabling choices also kill the accessory-jack PTT, so not those.
+  - GPS off.
+  - Low power, given the 50% duty factor.
 
 **Game**
 - The Lock-On parts menu wraps at 78 columns without splitting a part. It ran to 104 for four-part enemies; fuzzing found it.

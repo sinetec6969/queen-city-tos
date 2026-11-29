@@ -1,5 +1,5 @@
 [Unit]
-Description=Queen City node: direwolf 1200-baud modem (Digirig + UV-5R)
+Description=Queen City node: direwolf 1200-baud modem (Digirig + Baofeng HT)
 After=sound.target network.target
 # Every start of the modem, including systemd's automatic restart after a crash (e.g. RF
 # knocking the Digirig off USB), also starts the AX.25 side, which BindsTo= this unit and

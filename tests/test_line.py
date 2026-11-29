@@ -748,7 +748,7 @@ def airtime(n: int) -> float:
     """Seconds from Enter to a complete reply over AX.25 connected mode at 1200 baud.
     Fitted to the loopback lab (2026-11-25: two direwolf modems, paclen 128, maxframe 4,
     TXDELAY 400 ms): 40 B -> 2.7 s, 174 B -> 3.8 s, 378 B -> 8.3 s, 945 B -> 18.1 s.
-    Real UV-5R turnaround will add a little."""
+    Real HT turnaround will add a little."""
     return 2.0 + 0.017 * n
 
 
