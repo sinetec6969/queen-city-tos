@@ -159,6 +159,14 @@ python tests/test_line.py
 
 Chapter one is complete. v0.7 adds the systems chapter two is built on: perks, crafting with weapon mods, travel encounters, and a second map for Lake Norman, where the water runs warm in November. Chapter two has begun: quest 1 is playable. Line mode works over a real AX.25 stack. It hasn't been on the air yet.
 
+**Where the on-air node stands (November 29, 2026):**
+- **Built:** a station on a Raspberry Pi 4 (Raspberry Pi OS, Debian 13 trixie) with a Digirig Mobile and a Baofeng BF-F8HP Pro. The game, direwolf, kernel AX.25 and `ax25d` are installed and configured, with transmitting off until the bench checks.
+- **Audited** before the first transmission:
+  - The systemd units couldn't start at all, and wouldn't recover from a modem crash. Fixed, and tested end to end over kernel AX.25 with direwolf replaced by a pty pair, so nothing could transmit.
+  - About 760,000 random line-mode commands turned up no crashes.
+  - Details are in the [changelog](docs/CHANGELOG.md).
+- **Next:** program the radio ([settings](deploy/pi-os/README.md#2-radio-setup-baofeng-bf-f8hp-pro)), set audio levels, tune TXDELAY into a dummy load, then the first over-the-air connect from a second station.
+
 ---
 
 <sub>The neighborhoods and landmarks are real. The brands, businesses and wellness bands are made up. The Terms of Service are, regrettably, plausible.</sub>
