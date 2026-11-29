@@ -36,6 +36,9 @@ mv "$PREFIX/app.new" "$PREFIX/app"
 
 [ -x "$PREFIX/venv/bin/python" ] || python3 -m venv "$PREFIX/venv"
 "$PREFIX/venv/bin/pip" install -q --upgrade "pyyaml>=6"
+# The game runs as qcts, which can't write bytecode caches into this root-owned tree,
+# so compile once here instead of on every connection.
+"$PREFIX/venv/bin/python" -m compileall -q "$PREFIX/app" >/dev/null
 
 install -d -o qcts -g qcts -m 750 "$SAVES"
 install -d /etc/qcts

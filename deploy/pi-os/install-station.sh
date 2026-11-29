@@ -24,7 +24,14 @@ install -d /etc/qcts /etc/ax25
 for f in axports ax25d.conf; do
   [ -f "/etc/ax25/$f" ] && [ ! -f "/etc/ax25/$f.pre-qcts" ] && cp "/etc/ax25/$f" "/etc/ax25/$f.pre-qcts"
 done
-sed "s/YOURCALL/$CALL/g" "$HERE/direwolf.conf" > /etc/qcts/direwolf.conf
+# Keep an existing direwolf.conf: it holds on-air tuning (TXDELAY, sound card). The fresh
+# template goes beside it for comparison.
+if [ -f /etc/qcts/direwolf.conf ]; then
+  sed "s/YOURCALL/$CALL/g" "$HERE/direwolf.conf" > /etc/qcts/direwolf.conf.new
+  echo "Kept /etc/qcts/direwolf.conf (your tuning); new template is /etc/qcts/direwolf.conf.new"
+else
+  sed "s/YOURCALL/$CALL/g" "$HERE/direwolf.conf" > /etc/qcts/direwolf.conf
+fi
 sed "s/YOURCALL/$CALL/g" "$HERE/axports" > /etc/ax25/axports
 sed "s/YOURCALL/$CALL/g" "$HERE/ax25d.conf" > /etc/ax25/ax25d.conf
 install -m 644 "$HERE/qcts-direwolf.service" "$HERE/qcts-ax25.service" /etc/systemd/system/

@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased — Station audit before first on-air test (2026-11-29)
+
+**Node (`deploy/pi-os`).** The systemd units were tested on a Pi 4 running Debian 13 trixie, with direwolf replaced by a pty pair so nothing could transmit.
+- **`qcts-ax25` could never start.**
+  - libax25's `daemon_start()` skips its fork when the parent is PID 1. Under systemd it is, so kissattach (an `ExecStartPre`) never returned, and the start timed out after 90 s.
+  - ax25d (`Type=forking`) would have hung the same way.
+  - Now: `Type=simple` with ax25d as the main process, and kissattach run under a shell so it backgrounds itself.
+- **Stale KISS link.** A `/tmp/kisstnc` left by an earlier run could point at a pty since reused by someone's SSH session, and kissattach would attach to it. `qcts-direwolf` now removes the link before starting.
+- **No recovery after a modem crash.** When direwolf crashed and systemd restarted it, the AX.25 side stayed down. Now `qcts-ax25` `BindsTo=` the modem, and the modem `Wants=` it, so they go down and come back together. Recovery took about 13 s in the lab, and a game in progress saved on the way down.
+- **Restarting only `qcts-ax25` failed.** direwolf holds both ends of its pty, so the port stays attached and a second kissattach fails with "tcgetattr: Inappropriate ioctl". The unit now reuses the attached port.
+- **TXDELAY is set in `direwolf.conf` only.** Removed `kissparms`, which overrode it on every start, so tuning the file did nothing.
+- **Receive levels are visible again.** direwolf runs with `-q d` instead of `-q hd`, which had hidden the `audio level` line the README tells you to use.
+- **Saves are no longer world-writable.** The `qcts-line` wrapper now sets `umask 027`; the game had inherited umask 0 from ax25d.
+- `install.sh` precompiles the game. `install-station.sh` keeps a tuned `direwolf.conf` (the new template goes to `direwolf.conf.new`).
+- New `51-qcts-digirig-off.conf` keeps PipeWire off the Digirig. PipeWire had made it the Pi's default speaker and microphone.
+
+**Game**
+- The Lock-On parts menu wraps at 78 columns without splitting a part. It ran to 104 for four-part enemies; fuzzing found it.
+- Lock-On shows its real AP cost. It said "+2 AP" even with Quick Lock, which makes it +1. Fixed in both frontends.
+
+**Tests**
+- `test_lockon_menu_fits_80_columns`.
+- Audit runs, not committed:
+  - A content cross-reference check: no broken references.
+  - About 760,000 random line-mode commands from snapshots along the full playthrough, with disconnects and resumes mixed in: no exceptions, no dead-end dialogues, every save round-trips.
+
 ## 0.8.0 — Chapter two, quest 1: Release Notes (2026-11-25)
 
 **Content**

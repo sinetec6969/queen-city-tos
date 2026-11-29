@@ -566,10 +566,18 @@ class Session:
         return R.asciify(s)
 
     def show_parts(self) -> None:
+        """One line when it fits; never splits a part across lines (80-column packet terminals)."""
         cb = self.combat
         t = cb.target()
-        parts = [f"{i} {p['name']} {cb.hit_chance(t, p)}%" for i, p in enumerate(cb.parts(t), 1)]
-        self.lines(["LOCK-ON (+2 AP): " + "  ".join(parts) + "  x cancel"])
+        items = [f"{i} {p['name']} {cb.hit_chance(t, p)}%" for i, p in enumerate(cb.parts(t), 1)] + ["x cancel"]
+        out, line = [], f"LOCK-ON (+{cb.lockon_extra()} AP):"
+        for item in items:
+            if len(line) + 2 + len(item) > R.WIDTH:
+                out.append(line)
+                line = " " + item
+            else:
+                line += "  " + item
+        self.lines(out + [line])
 
     def in_combat(self, cmd: str) -> None:
         cb = self.combat

@@ -68,9 +68,12 @@ class Combat:
             base += part.get("mod", 0)
         return int(max(5, min(95, base)))
 
+    def lockon_extra(self) -> int:
+        """AP a Lock-On adds to an attack (Quick Lock makes it cheaper)."""
+        return max(0, LOCK_ON_AP + int(perks.mod(self.state, self.content, "lockon_ap")))
+
     def attack_cost(self, part: dict | None = None) -> int:
-        lock = max(0, LOCK_ON_AP + int(perks.mod(self.state, self.content, "lockon_ap"))) if part else 0
-        return self.weapon().get("ap", 3) + lock
+        return self.weapon().get("ap", 3) + (self.lockon_extra() if part else 0)
 
     # ---- player actions -----------------------------------------------
     def attack(self, part_id: str | None = None) -> list[str]:

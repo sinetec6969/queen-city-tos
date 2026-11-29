@@ -294,7 +294,7 @@ class LocationScreen(Screen):
         t.append(f"Hit {cb.hit_chance(e)}% · {cb.attack_cost()} AP\n")
         t.append("in range\n" if cb.in_range(e) else "OUT OF RANGE\n", style="grey62" if cb.in_range(e) else "bold red")
         if self.lockon:
-            t.append("LOCK-ON (+2 AP)\n", style="bold magenta")
+            t.append(f"LOCK-ON (+{cb.lockon_extra()} AP)\n", style="bold magenta")
             for i, part in enumerate(cb.parts(e), 1):
                 t.append(f"{i} {part['name']:<13}{cb.hit_chance(e, part):>3}%\n")
         others = len(cb.enemies()) - 1

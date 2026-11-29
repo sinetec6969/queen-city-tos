@@ -1,5 +1,8 @@
 #!/bin/sh
 # Wrapper the AX.25 node runs per connection: qcts-line CALLSIGN [options]
+# ax25d starts it with an empty environment and umask 0 (libax25 daemon_start), so set
+# both here; without the umask, saves would be created world-writable.
+umask 027
 export QCTS_SAVE_DIR="${QCTS_SAVE_DIR:-/var/lib/qcts}"
 export QCTS_ALLOW="${QCTS_ALLOW-/etc/qcts/allow}"
 cd /opt/qcts/app || exit 1

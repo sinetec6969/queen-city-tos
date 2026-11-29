@@ -1,9 +1,17 @@
 [Unit]
 Description=Queen City node: direwolf 1200-baud modem (Digirig + UV-5R)
 After=sound.target network.target
+# Every start of the modem, including systemd's automatic restart after a crash (e.g. RF
+# knocking the Digirig off USB), also starts the AX.25 side, which BindsTo= this unit and
+# so was stopped when the modem went down.
+Wants=qcts-ax25.service
 
 [Service]
-ExecStart=/usr/bin/direwolf -p -t 0 -q hd -c /etc/qcts/direwolf.conf
+# A link left by an earlier run can point at a pty number that's since been reused
+# (someone's SSH session). Remove it so qcts-ax25 waits for this run's own link.
+ExecStartPre=/bin/rm -f /tmp/kisstnc
+# -q d: hide APRS decoding but keep the "heard" line, which shows the receive audio level.
+ExecStart=/usr/bin/direwolf -p -t 0 -q d -c /etc/qcts/direwolf.conf
 Restart=on-failure
 RestartSec=10
 

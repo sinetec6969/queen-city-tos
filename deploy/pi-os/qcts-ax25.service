@@ -1,17 +1,25 @@
 [Unit]
 Description=Queen City node: kernel AX.25 port + ax25d (spawns qcts-line per caller)
-Requires=qcts-direwolf.service
+# BindsTo: when the modem stops or crashes its KISS pty is gone, so stop with it;
+# when systemd restarts the modem, this unit is restarted after it.
+BindsTo=qcts-direwolf.service
 After=qcts-direwolf.service
 
 [Service]
-Type=forking
-ExecStartPre=/bin/sh -c 'for i in $(seq 1 30); do [ -e /tmp/kisstnc ] && exit 0; sleep 1; done; exit 1'
+# kissattach and ax25d only fork into the background when their parent isn't PID 1
+# (libax25 daemon_start). Under systemd it is, so ax25d stays in the foreground
+# (Type=simple, it is the main process) and kissattach runs under a shell so it can
+# background itself and let the start continue. systemd then logs "Found left-over
+# process (kissattach)": expected, it stays in this unit and is stopped with it.
+Type=simple
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 30); do [ -L /tmp/kisstnc ] && [ -e /tmp/kisstnc ] && exit 0; sleep 1; done; echo "direwolf made no /tmp/kisstnc" >&2; exit 1'
 ExecStartPre=/sbin/modprobe ax25
 ExecStartPre=/sbin/modprobe mkiss
-ExecStartPre=/usr/sbin/kissattach /tmp/kisstnc radio
-ExecStartPre=/usr/sbin/kissparms -p radio -t 400 -s 100 -r 63
+# direwolf holds both ends of its pty, so if this unit restarts while direwolf keeps
+# running, the port (ax0) is still attached and kissattach can't attach it twice: reuse it.
+ExecStartPre=/bin/sh -c 'if grep -qx 3 /sys/class/net/*/type; then echo "AX.25 port already attached"; exit 0; fi; /usr/sbin/kissattach /tmp/kisstnc radio && exit 0'
 ExecStart=/usr/sbin/ax25d -l
-ExecStopPost=/bin/sh -c 'pkill -x kissattach || true'
+ExecStopPost=-/usr/bin/pkill -x kissattach
 Restart=on-failure
 RestartSec=10
 

@@ -642,6 +642,44 @@ def test_output_fits_ax25_mtu():
     assert max(len(c) for c in sent) <= 64 and out.chunk == 64
 
 
+def test_lockon_menu_fits_80_columns():
+    """The Lock-On parts menu ran past 100 columns for 4-part enemies (found by fuzzing).
+    Every enemy's menu must fit WIDTH without splitting a part, and show the real AP cost."""
+    from tos.engine.combat import Combat
+    from tos.engine.state import GameState
+    from tos.engine.world import Location
+    from tos.line import render as R
+    s = new_session(slot="LOCKON")
+
+    class FakeCombat:  # just what show_parts reads; 100% is the widest hit chance
+        def __init__(self, ent):
+            self.ent = ent
+        def target(self):
+            return self.ent
+        def parts(self, e):
+            return e.template.get("parts", [])
+        def hit_chance(self, e, part=None):
+            return 100
+        def lockon_extra(self):
+            return 2
+
+    for eid, tmpl in C.enemies.items():
+        s.combat, s.out = FakeCombat(type("Ent", (), {"template": tmpl})()), []
+        s.show_parts()
+        assert all(len(line) <= R.WIDTH for line in s.out), (eid, s.out)
+        menu = " ".join(s.out)
+        for i, part in enumerate(tmpl.get("parts", []), 1):
+            assert f"{i} {part['name']} 100%" in menu, (eid, s.out)
+    s.combat = None
+
+    st = GameState()
+    cb = Combat(Location(C.text["start"]["location"], st, C))
+    part = {"id": "x", "name": "X"}
+    assert cb.lockon_extra() == 2 and cb.attack_cost(part) - cb.attack_cost() == 2
+    st.player.perks.append("quick_lock")
+    assert cb.lockon_extra() == 1 and cb.attack_cost(part) - cb.attack_cost() == 1
+
+
 def test_callsigns_and_allowlist():
     assert base_call("kn4abc-7") == "KN4ABC"
     assert base_call("../etc") == "" and base_call("A") == ""
