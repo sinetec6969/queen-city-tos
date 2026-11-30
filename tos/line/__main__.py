@@ -191,7 +191,8 @@ def main() -> None:
                 return
             out.write(reply)
             if session.done:
-                out.write("\n")
+                if not reply.endswith("\n"):
+                    out.write("\n")  # the goodbye already ends its line: no empty frame
                 return
     except OSError as e:
         if e.errno not in HANGUPS:  # a real fault, not the caller leaving: leave a trace

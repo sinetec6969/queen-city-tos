@@ -24,6 +24,16 @@ from . import render as R
 
 DIRS = {"n": (0, -1), "s": (0, 1), "e": (1, 0), "w": (-1, 0)}
 MOVE_RE = re.compile(r"([nsew])\s*(\d{0,2})")
+MOVE_REV_RE = re.compile(r"(\d{1,2})\s*([nsew])")  # "1w": the form L prints ("Bed o 1W")
+
+
+def parse_move(k: str) -> tuple[str, int] | None:
+    """'w', 'w3', '3w' -> (direction, steps). Anything else -> None."""
+    if m := MOVE_RE.fullmatch(k):
+        return m.group(1), int(m.group(2) or 1)
+    if m := MOVE_REV_RE.fullmatch(k):
+        return m.group(2), int(m.group(1))
+    return None
 DEFAULT_STATS = {"Brawn": 3, "Grit": 3, "Aim": 3, "Wits": 2, "Charm": 2, "Luck": 2}
 MAX_REPEAT = 12
 MAX_INPUT = 80  # one line at 1200 baud; nothing in the game needs more
@@ -313,9 +323,9 @@ class Session:
             return
         verb, _, arg = cmd.lower().partition(" ")
         arg = arg.strip()
-        m = MOVE_RE.fullmatch(cmd.lower())
+        m = parse_move(cmd.lower())
         if m:
-            self.walk(m.group(1), int(m.group(2) or 1))
+            self.walk(*m)
         elif verb in ("l", "look"):
             self.lines(R.look(self.loc))
         elif verb in ("m", "map"):
@@ -583,12 +593,12 @@ class Session:
         cb = self.combat
         k = cmd.lower()
         msgs: list[str] = []
-        m = MOVE_RE.fullmatch(k)
+        m = parse_move(k)
         if not k:
             return
         if m:
-            dx, dy = DIRS[m.group(1)]
-            for _ in range(max(1, min(int(m.group(2) or 1), cb.max_ap))):
+            dx, dy = DIRS[m[0]]
+            for _ in range(max(1, min(m[1], cb.max_ap))):
                 ap = cb.ap
                 events = cb.move(dx, dy)
                 if any(e[0] == "exit" for e in events):

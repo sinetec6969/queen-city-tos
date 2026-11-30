@@ -722,6 +722,21 @@ def test_cli_cr_endings():
     assert r.returncode == 0 and not r.stderr, r.stderr
     assert out.isascii() and b"\n" not in out and out.count(b"\r") > 10
     assert b"hello N0CALL" in out and b"Saved. 73." in out
+    assert out.endswith(b"Saved. 73.\r"), "no empty frame after the goodbye (seen on air)"
+
+
+def test_moves_number_first():
+    """'1w' walks like 'w1': L prints directions as '1W', and a player typed that on air."""
+    from tos.line.session import parse_move
+    assert parse_move("w") == ("w", 1) and parse_move("w3") == ("w", 3)
+    assert parse_move("3w") == ("w", 3) and parse_move("12 n") == ("n", 12)
+    assert parse_move("w12x") is None and parse_move("1") is None and parse_move("ww") is None
+    s = new_session(slot="TEST1W")
+    for cmd in ("n", "ok", "x"):
+        send(s, cmd)
+    start = s.state.pos
+    reply = send(s, "1e")
+    assert "Huh?" not in reply and s.state.pos != start
 
 
 def test_cli_allowlist_rejects():

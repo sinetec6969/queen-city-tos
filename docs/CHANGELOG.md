@@ -25,6 +25,13 @@
     - direwolf `TXTAIL` 10 → 3 (30 ms), so the node unkeys sooner.
     - The line frontend ends every frame on a line break when one fits. New test: `test_frames_end_on_line_breaks`.
     - On the calling station, raise its TX delay so its ack doesn't arrive while the node's radio is still turning around.
+- **Second on-air test (2026-11-30 16:30, UV-Pro + Packet Commander as KR4BPW-7): clean.**
+  - 17 frames sent and 12 received, with no retransmissions, no rejects and no unanswered polls.
+  - A 7-frame reply went out in one key-up, and the caller acknowledged all of it at once.
+  - Receive level was 49–66. There were no USB errors.
+  - Save and resume worked over the air: `C` restored the game saved when test 1 disconnected.
+- **No empty frame after the goodbye.** On quit, the frontend sent an extra frame holding only a line break. Now it adds one only if the reply doesn't already end with one.
+- **`1w` walks like `w1`.** `L` prints directions as `1W`, and a player typed that on air and got "Huh?". Moves accept the number first in exploring and in combat.
 - **Receive levels are visible again.** direwolf runs with `-q d` instead of `-q hd`, which had hidden the `audio level` line the README tells you to use.
 - **Saves are no longer world-writable.** The `qcts-line` wrapper now sets `umask 027`; the game had inherited umask 0 from ax25d.
 - `install.sh` precompiles the game. `install-station.sh` keeps a tuned `direwolf.conf` (the new template goes to `direwolf.conf.new`).
