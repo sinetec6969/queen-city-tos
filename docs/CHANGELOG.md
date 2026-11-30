@@ -1,44 +1,41 @@
 # Changelog
 
-## Unreleased — Station audit before first on-air test (2026-11-29)
+## 0.9.0-beta — On the air (2026-11-29 to 2026-11-30)
 
-**Node (`deploy/pi-os`).** The systemd units were tested on a Pi 4 running Debian 13 trixie, with direwolf replaced by a pty pair so nothing could transmit.
+The game has been played over the air. Node **KR4BPW-5** runs on a Raspberry Pi 4 with a Digirig Mobile and a Baofeng BF-F8HP Pro on Low, on **145.670 MHz**. The test station is a BTECH UV-Pro running iOS Packet Commander. Four on-air sessions were run: the first found three bugs, and the last three were clean. Access is by callsign allowlist.
+
+**On the air**
+
+| Session | What happened | Result |
+| --- | --- | --- |
+| 1 (11:08) | Connect, title and profile screens. Screens arrived missing their ends. Before this, a first attempt had crashed the Digirig off USB. | 3 bugs found, all fixed below |
+| 2 (16:30) | Resume a save, the apartment, walking, quit | **Clean**: 17 TX / 12 RX, 0 retries, levels 49–66 |
+| 3 (17:5x) | Range test, with the caller away from home: new game, intro, arrival | **Clean**: 28 TX / 19 RX, 0 retries, levels 46–73 |
+| 4 (18:05) | New game, intro, the apartment, `L`, the tablet, quit. The first run watched with `qcts-watch`. | **Clean**: 38 TX / 29 RX, 0 retries, levels 43–71. Replies 0.2–1.3 s after each command. |
+
+**Node fixes found on air (`deploy/pi-os`)**
+- **The node couldn't answer a connect.**
+  - The kernel's mkiss starts in CRC "auto" mode and sends its first frames as SMACK and FlexNet (KISS channels 8 and 2). direwolf drops both as "Invalid transmit channel", so the UA to the caller's SABM never went out.
+  - `qcts-ax25` now runs `kissparms -c 1 -p radio`: CRC none, and no timing flags, so it doesn't override TXDELAY.
+  - The pty-pair lab couldn't catch this, because its relay passed any channel byte through.
+- **Screens arrived missing their ends.** The caller's sequence numbers showed it received every frame, so RF wasn't losing anything. Three causes:
+  - The kernel AX.25 window defaults to **2** frames (axports' window column doesn't set it), so a 3-frame screen stopped and waited for an ack. `qcts-ax25` now sets `standard_window_size` to **7**, and a full arrival screen goes out in one key-up.
+  - The node never heard the caller's standalone acks: 7 `RR p=1` polls went unanswered. The likely cause was the caller answering while the Baofeng was still switching back to receive. direwolf `TXTAIL` 10 → 3 (30 ms) fixed it, with no unanswered polls since.
+  - 128-byte chunks split lines mid-word, and Packet Commander shows each frame as its own message. Frames now end on a line break when one fits.
+- **RF into USB.** The Digirig dropped off USB (`error -71`) the moment the node first transmitted, with the HT's antenna inches from the Pi. With the antenna moved a few feet away, there have been no USB errors since.
+- **Levels:** Digirig capture 4/35 (-8 dB) with AGC off gives `audio level` about 50. Saved with `alsactl store`.
+
+**Node audit before the first transmission (`deploy/pi-os`)**
+The systemd units were tested on the Pi 4 (Debian 13 trixie), with direwolf replaced by a pty pair so nothing could transmit.
 - **`qcts-ax25` could never start.**
   - libax25's `daemon_start()` skips its fork when the parent is PID 1. Under systemd it is, so kissattach (an `ExecStartPre`) never returned, and the start timed out after 90 s.
   - ax25d (`Type=forking`) would have hung the same way.
   - Now: `Type=simple` with ax25d as the main process, and kissattach run under a shell so it backgrounds itself.
 - **Stale KISS link.** A `/tmp/kisstnc` left by an earlier run could point at a pty since reused by someone's SSH session, and kissattach would attach to it. `qcts-direwolf` now removes the link before starting.
-- **No recovery after a modem crash.** When direwolf crashed and systemd restarted it, the AX.25 side stayed down. Now `qcts-ax25` `BindsTo=` the modem, and the modem `Wants=` it, so they go down and come back together. Recovery took about 13 s in the lab, and a game in progress saved on the way down.
+- **No recovery after a modem crash.** When direwolf crashed and systemd restarted it, the AX.25 side stayed down. Now `qcts-ax25` `BindsTo=` the modem, and the modem `Wants=` it, so they go down and come back together. Recovery took about 13 s, and a game in progress saved on the way down.
 - **Restarting only `qcts-ax25` failed.** direwolf holds both ends of its pty, so the port stays attached and a second kissattach fails with "tcgetattr: Inappropriate ioctl". The unit now reuses the attached port.
-- **TXDELAY is set in `direwolf.conf` only.** Removed `kissparms`, which overrode it on every start, so tuning the file did nothing.
-- **First on-air test: the node couldn't answer a connect.** The kernel's mkiss starts in CRC "auto" mode and sends its first frames as SMACK and FlexNet (KISS channels 8 and 2). direwolf drops both as "Invalid transmit channel", so the UA to the caller's SABM and the first chunk of the title screen never went out. `qcts-ax25` now runs `kissparms -c 1 -p radio` (CRC none, no timing flags). The pty-pair lab couldn't catch this, because the relay passed any channel byte through.
-- **First on-air bench session (2026-11-30, 145.670 MHz, Low power).** With the fix, a station connected and got the title screen, the profile screen and its replies, then disconnected cleanly, and `qcts-off` stopped everything.
-  - On the first try, the Digirig dropped off USB (`error -71`) the moment the node transmitted, with the HT's antenna inches from the Pi. After moving the antenna away, there were no USB errors at all. Keep the antenna a few feet from the Pi and Digirig.
-  - Receive level: Digirig capture at 4/35 (-8 dB) with AGC off gives `audio level` about 55. Saved with `alsactl store`.
-  - Still to tune: after most long replies the node had to poll (`RR p=1`) before the caller's acknowledgement got through.
-- **Why the test station (UV-Pro + iOS Packet Commander) saw partial screens.** The caller's sequence numbers show it received every frame the node sent, so RF wasn't losing anything:
-  - The kernel AX.25 window defaults to **2** frames (axports' window column doesn't set it). A 3-frame screen sent 2 frames and then waited for an ack.
-  - The node never heard a standalone ack. It sent 7 `RR p=1` polls with no answer, and the only acks that arrived came with the caller's next typed command. So every screen's ending showed up one command late. Likely cause: the caller answers while the Baofeng is still switching back to receive.
-  - The game wrote 128-byte chunks regardless of line breaks, and Packet Commander shows each frame as its own message, so text was cut mid-word.
-  - **Fixes:**
-    - `qcts-ax25` sets `standard_window_size` to 7.
-    - direwolf `TXTAIL` 10 → 3 (30 ms), so the node unkeys sooner.
-    - The line frontend ends every frame on a line break when one fits. New test: `test_frames_end_on_line_breaks`.
-    - On the calling station, raise its TX delay so its ack doesn't arrive while the node's radio is still turning around.
-- **Second on-air test (2026-11-30 16:30, UV-Pro + Packet Commander as KR4BPW-7): clean.**
-  - 17 frames sent and 12 received, with no retransmissions, no rejects and no unanswered polls.
-  - A 7-frame reply went out in one key-up, and the caller acknowledged all of it at once.
-  - Receive level was 49–66. There were no USB errors.
-  - Save and resume worked over the air: `C` restored the game saved when test 1 disconnected.
-- **No empty frame after the goodbye.** On quit, the frontend sent an extra frame holding only a line break. Now it adds one only if the reply doesn't already end with one.
-- **`1w` walks like `w1`.** `L` prints directions as `1W`, and a player typed that on air and got "Huh?". Moves accept the number first in exploring and in combat.
-- **`qcts-watch`** (`deploy/pi-os`, installed to `/usr/local/bin`): a live test monitor for a second terminal. It shows frames heard and sent, audio levels, unanswered polls, retries, REJ, USB drops and mkiss CRC warnings, with a CLEAN/PROBLEMS summary per session. `--since`/`--until` replays a past test. Checked against today's three on-air tests: it reproduces the audit counts.
-- **On-air test 4 (2026-11-30 18:05, KR4BPW-7): CLEAN** per `qcts-watch`.
-  - 38 frames sent and 29 received, 0 retries, both polls answered, levels 43–71.
-  - Replies took 0.2–1.3 s after each command.
-- **Moves copy `L`'s directions.** `2S 1E`, `s2 e1`, `s2e` and `2s1e` walk each leg in turn (up to 4), stopping at the first event or wall. A player typed all three forms on air and got "Huh?".
-- **`exit`/`bye`/`quit` work on the intro pages.** Before, any input turned the page. Quitting there saves nothing, so a `NEW` over an old game keeps the old save. A disconnect during the intro no longer saves either.
-- **Receive levels are visible again.** direwolf runs with `-q d` instead of `-q hd`, which had hidden the `audio level` line the README tells you to use.
+- **TXDELAY is set in `direwolf.conf` only.** Removed the old `kissparms` timing line, which overrode it on every start, so tuning the file did nothing.
+- **Receive levels are visible again.** direwolf runs with `-q d` instead of `-q hd`, which had hidden the `audio level` line.
 - **Saves are no longer world-writable.** The `qcts-line` wrapper now sets `umask 027`; the game had inherited umask 0 from ax25d.
 - `install.sh` precompiles the game. `install-station.sh` keeps a tuned `direwolf.conf` (the new template goes to `direwolf.conf.new`).
 - New `51-qcts-digirig-off.conf` keeps PipeWire off the Digirig. PipeWire had made it the Pi's default speaker and microphone.
@@ -50,12 +47,33 @@
   - GPS off.
   - Low power, given the 50% duty factor.
 
+**`qcts-watch`, the test monitor (new)**
+- A live view for a second terminal, read-only and needing no sudo:
+  - frames heard and sent, with audio levels
+  - unanswered polls, retries, REJ
+  - USB drops, mkiss CRC warnings
+  - a CLEAN/PROBLEMS summary per session
+- `--since`/`--until` replays a past test. It reproduces the audit counts of all four on-air sessions.
+- Installed to `/usr/local/bin` by `install-station.sh`.
+
+**Line mode (found by playing on air)**
+- **Moves copy `L`'s directions.**
+  - `1w` walks like `w1`.
+  - `2S 1E`, `s2 e1`, `s2e` and `2s1e` walk each leg in turn (up to 4), stopping at the first event or wall.
+  - A player typed all of these on air and got "Huh?".
+- **`exit`/`bye`/`quit` work on the intro pages.** Before, any input turned the page. Quitting there saves nothing, so a `NEW` over an old game keeps the old save. A disconnect during the intro no longer saves either.
+- **No empty frame after the goodbye.** Quitting sent an extra frame holding only a line break.
+
 **Game**
 - The Lock-On parts menu wraps at 78 columns without splitting a part. It ran to 104 for four-part enemies; fuzzing found it.
 - Lock-On shows its real AP cost. It said "+2 AP" even with Quick Lock, which makes it +1. Fixed in both frontends.
 
+**Docs**
+- `docs/PACKET_QUICKSTART.md`: a spoiler-light guide for new packet players, covering connecting, reading the prompt, the command card, and a real transcript of the first five minutes. Also posted as a Discord guide.
+- The station README's bench checklist covers unanswered polls and `qcts-watch`.
+
 **Tests**
-- `test_lockon_menu_fits_80_columns`.
+- New: `test_lockon_menu_fits_80_columns`, `test_frames_end_on_line_breaks`, `test_moves_number_first`, `test_moves_several_legs`, `test_quit_during_intro`. The CR-endings test now checks that no empty frame follows the goodbye.
 - Audit runs, not committed:
   - A content cross-reference check: no broken references.
   - About 760,000 random line-mode commands from snapshots along the full playthrough, with disconnects and resumes mixed in: no exceptions, no dead-end dialogues, every save round-trips.

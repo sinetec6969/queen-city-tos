@@ -4,11 +4,12 @@
 
 ## Before you connect
 
-- **You need your own amateur license.** Your callsign also has to be on the node's **allow list**, so ask the sysop to add it.
-- **Node:** `KR4BPW-5`, 1200-baud AFSK, on **frequency TBD** (never 144.39, the APRS frequency).
-- Connect from any packet terminal or TNC app, for example `C KR4BPW-5`.
+- **You need your own amateur license.** Your callsign also has to be on the node's **allow list**. Ask the sysop (KR4BPW) to add it; any other callsign is turned away.
+- **Node:** `KR4BPW-5`, 1200-baud AFSK, on **145.670 MHz** (simplex). The node isn't on 24/7 yet, so check with the sysop before you try.
+- Connect from any packet terminal or TNC app, for example `C KR4BPW-5`. It's been tested with a BTECH UV-Pro running iOS Packet Commander.
+- If your app has a TX delay or response delay setting, about 300–500 ms works well.
 - Your save belongs to your callsign, so any SSID picks up where you left off.
-- `BYE` saves and disconnects. Ten minutes without input also saves and drops you.
+- `BYE` (or `EXIT`) saves and disconnects. Ten minutes without input also saves and drops you.
 - At most 3 players can be on at once.
 
 ## Reading the screen

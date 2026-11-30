@@ -11,7 +11,14 @@ On 2026-11-29 the **systemd units** were run on a Pi 4 (Raspberry Pi OS, Debian 
 
 Then, over kernel AX.25, it checked: play, save, resume from another SSID, the one-session lock, a link drop mid-game, a direwolf crash mid-game (the game saved), and automatic recovery about 13 s later.
 
-**What has not been tested yet:** the Digirig and the BF-F8HP Pro on the air.
+**On the air since 2026-11-30**, on 145.670 MHz with the BF-F8HP Pro on Low, the test station being a BTECH UV-Pro running Packet Commander.
+- The first session found three problems, all now fixed:
+  - mkiss CRC mode (`kissparms -c 1`).
+  - The kernel AX.25 window (now 7) and TXTAIL (now 30 ms).
+  - RF from a nearby antenna knocking the Digirig off USB: keep the antenna a few feet away.
+- The next three sessions were clean, including a range test with the caller away from home: no retries, every poll answered.
+
+**Not tested yet:** the drop test on air, checking that the radio stays unkeyed after `qcts-off` (the software side is confirmed), and the BTECH UV-25X2 base station.
 
 ## 1. Install
 On a fresh **Raspberry Pi OS Lite (64-bit; Bookworm or trixie)** card:

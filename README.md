@@ -3,7 +3,8 @@
 </p>
 
 <p align="center"><b>A turn-based terminal RPG about the end of the world, which was optional.</b><br>
-Charlotte, NC · late 2027 · Python + Textual · plays over SSH, and over 2 m packet radio</p>
+Charlotte, NC · late 2027 · Python + Textual · plays over SSH, and <b>on the air over 2 m packet radio</b><br>
+<sub>v0.9.0-beta</sub></p>
 
 ---
 
@@ -13,7 +14,47 @@ You didn't. You rated AI models for a living, nineteen dollars an hour, and you 
 
 On day ninety-five the power flickers, and the lock on your door makes a small, uncertain sound.
 
-*Queen City: Terms of Service* is a Fallout-style RPG that runs in an 80×24 terminal. You explore ASCII maps of real Charlotte neighborhoods, from South End and Freedom Park to NoDa, Plaza Midwood and Uptown. You talk your way past people who've had the sad parts taken out, hack Concierge terminals with a word-guessing minigame, and fight robots that apologize while they hurt you.
+*Queen City: Terms of Service* is a Fallout-style RPG that runs in an 80×24 terminal:
+- You explore ASCII maps of real Charlotte neighborhoods, from South End and Freedom Park to NoDa, Plaza Midwood and Uptown.
+- You talk your way past people who've had the sad parts taken out.
+- You hack Concierge terminals with a word-guessing minigame.
+- You fight robots that apologize while they hurt you.
+
+It also runs **over amateur radio**: one typed command in, one reply out, at 1200 baud.
+
+## 📻 On the air
+
+As of November 30, 2026, the game is being played over the air in Charlotte.
+
+| | |
+| --- | --- |
+| **Node** | `KR4BPW-5` |
+| **Frequency** | **145.670 MHz** simplex, 1200-baud AFSK (AX.25 connected mode) |
+| **Access** | Licensed amateurs whose callsign is on the node's **allowlist**. Ask KR4BPW to be added; any other callsign is turned away. |
+| **Hours** | The node is not on 24/7 yet. It's on during testing, so check before you try. |
+| **Station** | Raspberry Pi 4 · Digirig Mobile · Baofeng BF-F8HP Pro on Low · direwolf + Linux kernel AX.25 + `ax25d` |
+
+<table>
+  <tr>
+    <td width="47%" valign="top"><img src="docs/screenshots/onair-session.png" alt="A real on-air session: walking, looking around, reading the tablet"></td>
+    <td width="53%" valign="top"><img src="docs/screenshots/onair-watch.png" alt="qcts-watch's log of the same session: every frame, audio level and a CLEAN summary"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>What the player received on 2026-11-30: the exact text the node transmitted, with the player's commands in white. Rebuilt from the node's frame log.</sub></td>
+    <td align="center"><sub>The same session in <code>qcts-watch</code>, the node's test monitor. It shows every frame heard (RX, with audio level) and sent (TX), and ends with a CLEAN session summary.</sub></td>
+  </tr>
+</table>
+
+Four on-air sessions so far, from a BTECH UV-Pro running iOS Packet Commander:
+
+| Session | What we played | Result |
+| --- | --- | --- |
+| 1 | Connect, title and profile screens | Found three bugs, all fixed (below) |
+| 2 | Resume a save, the apartment, walking, quit | **Clean**: 17 frames out, 12 in, no retries |
+| 3 | **Range test**, caller away from home: new game, intro, arrival | **Clean**: 28 out, 19 in, no retries, audio level unchanged |
+| 4 | New game through the tablet message, quit | **Clean**: 38 out, 29 in, no retries, replies 0.2–1.3 s after each command |
+
+New to it? **[`docs/PACKET_QUICKSTART.md`](docs/PACKET_QUICKSTART.md)** covers how to connect, how to read the prompt, the command card, and a real transcript of the first five minutes.
 
 ## Screenshots
 
@@ -38,10 +79,10 @@ On day ninety-five the power flickers, and the lock on your door makes a small, 
     <td><img src="docs/screenshots/city.png" alt="Charlotte city map"></td>
     <td valign="top">
       <br>
-      <b>What's in chapter one</b><br><br>
-      Six main quests and two side quests, about two hours of play.<br><br>
-      Six stats rated in stars. <b>Signal</b> stands in for radiation: the more the Concierge can see you, the worse things get. Tinfoil helps. Really.<br><br>
-      Two bosses and a mini boss, each with more than one way through. A tutorial you can switch off. Autosave, and a companion who is a six-wheeled delivery robot named Biscuit.
+      <b>What's in it</b><br><br>
+      Chapter one: six main quests and two side quests, about two hours of play. Chapter two has begun.<br><br>
+      Six stats rated in stars, plus perks and crafting. <b>Signal</b> stands in for radiation: the more the Concierge can see you, the worse things get. Tinfoil helps. Really.<br><br>
+      Bosses with more than one way through. A tutorial you can switch off. Autosave, and a companion who is a six-wheeled delivery robot named Biscuit.
     </td>
   </tr>
   <tr>
@@ -50,7 +91,7 @@ On day ninety-five the power flickers, and the lock on your door makes a small, 
   </tr>
 </table>
 
-## Play it
+## Play it in a terminal
 
 You need Python 3.10+ and a UTF-8 terminal of at least 80×24.
 
@@ -75,7 +116,13 @@ The first quest is the tutorial. Turn it off with `O` on the character screen if
 
 ## Play it over packet radio
 
-The game also has a **line mode**: plain ASCII, one command in, one reply out, built for **1200-baud AX.25** on amateur radio. An AX.25 node launches it for each connection, and saves are kept per callsign. This is what it looks like from a packet terminal:
+The **line mode** is plain ASCII, one command in and one reply out, built for **1200-baud AX.25**. An AX.25 node launches it for each connection, and saves are kept per callsign, so any SSID resumes your game.
+
+| Where | Commands |
+| --- | --- |
+| Exploring | `N` `S` `E` `W` move · `N3` or `3N` = three steps · `2S 1E` walks a direction copied from `L` · walk into things to use them · `L` look · `M` map · `I` items · `EQ`/`USE` · `Q` quests · `SAVE` · `BYE` |
+| Combat | `N` `S` `E` `W` move (1 AP) · `F` attack · `A2` aim at part 2 · `T` next target · `U` heal · `.` end turn |
+| Talking / hacking | reply with a number / type a word from the dump |
 
 <table>
   <tr>
@@ -90,25 +137,60 @@ The game also has a **line mode**: plain ASCII, one command in, one reply out, b
   </tr>
 </table>
 
-<sub>Rendered from a real line-mode session; typed commands are in white, the node's replies in green. <code>[...]</code> marks where long replies were trimmed for the picture.</sub>
+<sub>Rendered from line-mode sessions in the lab; typed commands are in white, the node's replies in green.</sub>
 
 It was built around the airtime budget, not the screen:
 - The map is sent only when you arrive somewhere or ask for it (`M`). `BRIEF` turns off the arrival map.
-- Most replies are under 200 bytes.
+- Most replies are under 200 bytes. Every frame ends on a line break, so chat-style packet apps never show a word cut in half.
 - Input is filtered to printable ASCII before anything is echoed.
 - A dropped link never loses progress.
 
-Over a two-modem AFSK loopback with the kernel AX.25 stack and `ax25d`, a normal command takes **2.5–4 seconds** round trip. That's about what a packet BBS feels like, which is the point.
+Try it without a radio:
 
 ```bash
-python -m tos.line --eol lf                 # try it in a terminal
+python -m tos.line --eol lf                 # in a terminal
 socat TCP-LISTEN:7300,reuseaddr,fork EXEC:"python -m tos.line N0CALL --eol crlf --baud 1200"
 telnet localhost 7300                       # ...or feel 1200 baud for yourself
 ```
 
-New to the game? [`docs/PACKET_QUICKSTART.md`](docs/PACKET_QUICKSTART.md) shows how to connect, the commands, and a real transcript of the first five minutes.
+## Running a node
 
-To run a real node (Raspberry Pi OS + direwolf + `ax25d`, set up for a Digirig and a Baofeng), see [`deploy/pi-os/`](deploy/pi-os/README.md). It includes a bench checklist and a one-command transmitter kill switch. You're the control operator, so read the Part 97 notes in there before you key up.
+[`deploy/pi-os/`](deploy/pi-os/README.md) is a complete station kit for Raspberry Pi OS. It's set up for a Digirig and a Baofeng, and it's what runs KR4BPW-5:
+- **`sudo qcts-on` / `sudo qcts-off`:** start the node, or stop it and cut the transmitter, in one command.
+- **`qcts-watch`:** a live monitor for a second terminal. No sudo needed. It shows:
+  - every frame heard and sent, with audio levels,
+  - unanswered polls, retries, USB drops,
+  - a CLEAN/PROBLEMS summary per session.
+
+  `qcts-watch --since -30min` replays a past test as an audit.
+- **systemd units** for direwolf and the kernel AX.25 port + `ax25d`. They recover on their own from a modem crash, and the game saves on the way down.
+- **Radio settings** for the BF-F8HP Pro, menu by menu, plus a bench checklist and **Part 97** notes. You're the control operator, so read them before you key up.
+
+## What 0.9.0-beta took
+
+Getting from "works in a loopback lab" to "a friend plays it from across town" took two days and one radio. The full list is in the [changelog](docs/CHANGELOG.md).
+
+**Before the first transmission**, an audit of the station with the transmitter swapped for a pty pair:
+- The systemd units **could never start**. libax25 won't background itself under PID 1, so kissattach hung `ExecStartPre`.
+- The units **wouldn't recover from a modem crash**, and couldn't restart one side alone.
+- Saves were world-writable.
+- TXDELAY was silently overridden.
+- About **760,000 random line-mode commands**, with disconnects mixed in, produced no crashes.
+
+**The first on-air session** found three things the lab couldn't:
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| The node heard the connect but never answered | The kernel's mkiss starts in CRC "auto" mode and sends SMACK/FlexNet frames, which direwolf drops | `kissparms -c 1` |
+| The Digirig vanished from USB the instant the node keyed up | RF from the HT's antenna, inches from the Pi | Antenna moved a few feet away; no USB errors since |
+| Screens arrived missing their endings, text cut mid-word | Kernel AX.25 window of 2, acks lost to the Baofeng's slow TX→RX turnaround, 128-byte frames split mid-line | Window 7, TXTAIL 30 ms, line-aligned frames |
+
+**Then, from playing it on air:**
+- Moves accept `1W` and `2S 1E`, the way `L` prints directions.
+- `exit` works on the intro pages.
+- There's no empty frame after `Saved. 73.`
+- `qcts-watch` was built and checked against all four sessions.
+- A [quickstart](docs/PACKET_QUICKSTART.md) was written for the players' Discord.
 
 ## How it's put together
 
@@ -117,6 +199,7 @@ tos/engine/   game logic, no UI imports: state, combat, hacking, dialogue, the w
 tos/ui/       the Textual frontend
 tos/line/     the packet-radio frontend (needs only PyYAML)
 tos/data/     every location, line of dialogue, item, enemy and quest, as YAML
+deploy/       the packet node: Raspberry Pi OS station kit, and DigiPi notes
 tests/        scripted playthroughs of the whole chapter, through all three layers
 ```
 
@@ -143,7 +226,7 @@ Dialogue, doors, terminals, enemies and quest rules all share one small conditio
 The tests play the entire chapter three ways:
 - straight against the engine,
 - through the headless Textual UI at 80×24,
-- through line mode, where they also report the airtime of every reply.
+- through line mode, where they also report the airtime of every reply and check every frame fits the AX.25 MTU.
 
 ```bash
 python tests/test_engine.py
@@ -153,21 +236,22 @@ python tests/test_line.py
 
 ## Docs
 
+- [`docs/PACKET_QUICKSTART.md`](docs/PACKET_QUICKSTART.md): for new packet players. Connecting, the commands, your first five minutes. Light on spoilers.
 - [`docs/LEVEL_GUIDE.md`](docs/LEVEL_GUIDE.md): maps, coordinates, every stat check, how to win every fight. **Full spoilers.**
-- [`docs/CHANGELOG.md`](docs/CHANGELOG.md): what changed in each build, including the balance numbers.
+- [`docs/CHANGELOG.md`](docs/CHANGELOG.md): what changed in each build, including the balance numbers and the on-air test results.
 - [`deploy/pi-os/`](deploy/pi-os/README.md): running a packet node.
 
 ## Status
 
-Chapter one is complete. v0.7 adds the systems chapter two is built on: perks, crafting with weapon mods, travel encounters, and a second map for Lake Norman, where the water runs warm in November. Chapter two has begun: quest 1 is playable. Line mode works over a real AX.25 stack. It hasn't been on the air yet.
+**v0.9.0-beta: on the air, by invitation.**
+- **Game:** chapter one is complete. Chapter two's systems (perks, crafting, travel encounters, Lake Norman) are in, and its first quest is playable.
+- **Node:** KR4BPW-5 on 145.670 MHz. It runs the BF-F8HP Pro on Low for now, and it's switched on for test sessions rather than running around the clock.
+- **Access:** allowlisted callsigns only.
 
-**Where the on-air node stands (November 29, 2026):**
-- **Built:** a station on a Raspberry Pi 4 (Raspberry Pi OS, Debian 13 trixie) with a Digirig Mobile and a Baofeng BF-F8HP Pro. The game, direwolf, kernel AX.25 and `ax25d` are installed and configured, with transmitting off until the bench checks.
-- **Audited** before the first transmission:
-  - The systemd units couldn't start at all, and wouldn't recover from a modem crash. Fixed, and tested end to end over kernel AX.25 with direwolf replaced by a pty pair, so nothing could transmit.
-  - About 760,000 random line-mode commands turned up no crashes.
-  - Details are in the [changelog](docs/CHANGELOG.md).
-- **Next:** program the radio ([settings](deploy/pi-os/README.md#2-radio-setup-baofeng-bf-f8hp-pro)), set audio levels, tune TXDELAY into a dummy load, then the first over-the-air connect from a second station.
+**Next:**
+- Move the node to a **BTECH UV-25X2** base station with a roof antenna: more range, and RF kept away from the Pi.
+- Finish the bench list: an on-air drop test, and a radio-side check of the kill switch.
+- Then run the node at boot, and add the first players' callsigns.
 
 ---
 
