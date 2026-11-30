@@ -725,6 +725,37 @@ def test_cli_cr_endings():
     assert out.endswith(b"Saved. 73.\r"), "no empty frame after the goodbye (seen on air)"
 
 
+def test_moves_several_legs():
+    """'2S 1E' is how L prints a direction; players typed '2s 1e', 's2 e1' and '2s13' on air."""
+    from tos.line.session import parse_moves
+    assert parse_moves("2s 1e") == [("s", 2), ("e", 1)] == parse_moves("s2 e1")
+    assert parse_moves("s2e") == [("s", 2), ("e", 1)] == parse_moves("2s1e")
+    assert parse_moves("2s13") is None and parse_moves("use tea") is None
+    assert parse_moves("n e s w n") is None  # at most 4 legs
+    s = new_session(slot="TESTLEGS")
+    for cmd in ("n", "ok", "x"):
+        send(s, cmd)
+    assert s.state.pos == [2, 2]
+    reply = send(s, "1s 1e")  # down one, then walk into the tablet
+    assert "tablet" in reply.lower() and s.state.pos == [2, 3], reply
+    send(s, "2e 9s")  # blocked by the tablet: stops, no crash
+    assert s.state.pos == [2, 3]
+
+
+def test_quit_during_intro():
+    """'exit' on an intro page quit nothing on air: it turned the page. Now it disconnects,
+    and saves nothing, so a NEW over an old game keeps the old save."""
+    s = new_session(slot="TESTINTRO")
+    for cmd in ("n", "ok"):
+        send(s, cmd)
+    assert s.mode == "intro"
+    reply = send(s, "exit")
+    assert s.done and "73." in reply
+    s.save()
+    from tos.engine.state import has_save
+    assert not has_save("TESTINTRO")
+
+
 def test_moves_number_first():
     """'1w' walks like 'w1': L prints directions as '1W', and a player typed that on air."""
     from tos.line.session import parse_move

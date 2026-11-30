@@ -122,7 +122,7 @@ couldn't turn off. You know every track. You hate every track.
 + ORIENTATION: Using things
 ```
 
-**5. Search things marked `$`.** `N2` walks two tiles and `E3` walks three. Walking into the closet searches it.
+**5. Search things marked `$`.** `N2` walks two tiles and `E3` walks three. You can also copy a direction straight from `L`: `1N 4E` walks both legs. Walking into the closet searches it.
 
 ```
 HP32/32 SIG1>N2

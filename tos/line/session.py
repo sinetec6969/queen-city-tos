@@ -34,6 +34,24 @@ def parse_move(k: str) -> tuple[str, int] | None:
     if m := MOVE_REV_RE.fullmatch(k):
         return m.group(2), int(m.group(1))
     return None
+
+
+LEG_RE = re.compile(r"\d{1,2}[nsew]|[nsew]\d{0,2}")
+
+
+def parse_moves(k: str) -> list[tuple[str, int]] | None:
+    """Several moves in one line, the way L prints directions: '2s 1e', 's2 e1', 's2e', '2s1e'.
+    Up to 4 legs. None unless every part is a move."""
+    legs: list[tuple[str, int]] = []
+    for tok in k.split():
+        if m := parse_move(tok):
+            legs.append(m)
+            continue
+        parts = LEG_RE.findall(tok)
+        if not parts or "".join(parts) != tok:
+            return None
+        legs += [parse_move(p) for p in parts]
+    return legs if 1 <= len(legs) <= 4 else None
 DEFAULT_STATS = {"Brawn": 3, "Grit": 3, "Aim": 3, "Wits": 2, "Charm": 2, "Luck": 2}
 MAX_REPEAT = 12
 MAX_INPUT = 80  # one line at 1200 baud; nothing in the game needs more
@@ -94,7 +112,7 @@ class Session:
 
     def save(self) -> None:
         """Autosave on disconnect or idle timeout."""
-        if self.state is not None and self.mode not in ("title", "profile", "gameover"):
+        if self.state is not None and self.mode not in ("title", "profile", "intro", "gameover"):
             save_game(self.state, self.slot)
 
     def prompt(self) -> str:
@@ -183,6 +201,12 @@ class Session:
         self.lines([f"[{self.page + 1}/{len(pages)}]"])
 
     def in_intro(self, cmd: str) -> None:
+        if cmd.lower() in ("q", "bye", "quit", "exit"):
+            # Nothing has happened yet, so nothing is saved: a NEW over an old game keeps
+            # the old save, and reconnecting starts from the title.
+            self.done = True
+            self.lines(["Nothing to save yet: the game starts after the intro. 73."])
+            return
         self.page += 1
         if cmd.lower() in ("x", "skip") or self.page >= len(self.c.text["intro"]):
             save_game(self.state, self.slot)  # a death always has a save to load
@@ -333,19 +357,27 @@ class Session:
         elif self.common(verb, arg):
             if self.mode == "explore":
                 self.pump()
+        elif legs := parse_moves(cmd.lower()):
+            self.walk(legs=legs)
         else:
             self.lines(["Huh? ? for help."])
 
-    def walk(self, d: str, n: int) -> None:
-        dx, dy = DIRS[d]
-        for i in range(max(1, min(n, MAX_REPEAT))):
-            before = list(self.state.pos)
-            events = self.loc.player_move(dx, dy)
-            moved = self.state.pos != before
-            self.queue.extend(events)
-            if events or not moved:
-                if not events and i == 0:
-                    self.lines(["Can't go that way."])
+    def walk(self, d: str = "", n: int = 1, legs: list[tuple[str, int]] | None = None) -> None:
+        """Walk one leg (d, n) or several in turn. Stops at the first event or wall."""
+        for d, n in legs or [(d, n)]:
+            dx, dy = DIRS[d]
+            stop = False
+            for i in range(max(1, min(n, MAX_REPEAT))):
+                before = list(self.state.pos)
+                events = self.loc.player_move(dx, dy)
+                moved = self.state.pos != before
+                self.queue.extend(events)
+                if events or not moved:
+                    if not events and i == 0:
+                        self.lines(["Can't go that way."])
+                    stop = True
+                    break
+            if stop:
                 break
         had_output = bool(self.out)
         self.pump()
