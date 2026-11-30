@@ -81,7 +81,7 @@ Menu numbers are from the BTECH BF-F8HP PRO manual (2025). Get there with Menu, 
   - Check the 3.5 dBi antenna's **SWR** on the node frequency.
 
 ## 4. Bench checks before any real use
-1. **Into a dummy load** (or LOW power on a quiet frequency): `sudo qcts-on`, then `journalctl -fu qcts-direwolf`.
+1. **Into a dummy load** (or LOW power on a quiet frequency): `sudo qcts-on`, then `qcts-watch` in a second terminal (see §5).
 2. From a second station, connect to `YOURCALL-5` (e.g. another Pi with `axcall`, or a TNC/app). You should get the title screen.
 3. **Tune `TXDELAY`** in `/etc/qcts/direwolf.conf`, the only place it's set. Apply with `sudo qcts-off && sudo qcts-on`.
    - Start at 40 (400 ms).
@@ -98,6 +98,17 @@ Menu numbers are from the BTECH BF-F8HP PRO manual (2025). Get there with Menu, 
 - Start: `sudo qcts-on`. Stop: `sudo qcts-off`.
 - At boot: `sudo systemctl enable qcts-direwolf qcts-ax25`.
 - Players connect to `YOURCALL-5`, one game per callsign, at most 3 at once (`QCTS_MAX_SESSIONS`).
+- **Watching a test: `qcts-watch`** in a second terminal. No sudo needed; your user must be in `adm` or `systemd-journal`.
+  - The header shows the services, the `ax0` window, TXDELAY/TXTAIL and the Digirig mixer.
+  - The feed shows every frame heard (`RX`, with its audio level) and sent (`TX`), and flags problems:
+    - `POLL`: the node asked for a confirmation. A `POLL` with no answer in 15 s means the node isn't hearing the caller.
+    - `RETRY`: the node re-sent a frame.
+    - `REJ`.
+    - `USB`: the Digirig dropped, usually RF getting into the USB.
+    - `WARN Invalid transmit channel`: the mkiss CRC mode is wrong.
+  - Levels are coloured green at 35–80, yellow at 20–35 or 80–100, and red outside that.
+  - A CLEAN/PROBLEMS summary prints after each disconnect and on Ctrl-C.
+  - **Replay a past test:** `qcts-watch --since -30min`, or give both ends, e.g. `--since "2026-11-30 16:29" --until "2026-11-30 16:34"`.
 - Logs:
   - direwolf: `journalctl -u qcts-direwolf`.
   - Who connected: `journalctl -u qcts-ax25` (ax25d logs each caller).

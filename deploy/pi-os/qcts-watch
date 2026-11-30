@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""qcts-watch: live view of the Queen City node for on-air tests. Read-only, no sudo.
+
+  qcts-watch                       follow live (run it in a second terminal)
+  qcts-watch --since "-30min"      replay a past window and summarize it (an audit)
+  qcts-watch --since "2026-11-30 16:29" --until "2026-11-30 16:34"
+
+Shows every frame the node hears (RX, with its audio level) and sends (TX), and flags
+what went wrong in the first on-air tests:
+  POLL    the node asked the caller to confirm (RR p=1). Normal now and then; a run of
+          them, or one with no answer in 15 s, means the node isn't hearing the caller.
+  RETRY   the node re-sent a frame the caller never confirmed.
+  LVL     receive audio level: green 35-80, yellow 20-35 / 80-100, red outside.
+  USB     the Digirig dropped or re-appeared (RF getting into USB does this).
+A summary prints after each session (disconnect) and on Ctrl-C.
+Needs: journal access (user in group adm or systemd-journal).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import queue
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime
+
+UNITS = ["qcts-direwolf", "qcts-ax25"]
+POLL_WAIT = 15.0  # seconds before an unanswered poll is flagged
+
+FRAME = re.compile(
+    r"^\[(?P<chan>[^\]]+)\] (?P<src>\S+?)>(?P<dst>[^:]+):\((?P<type>[A-Z]+) (?P<cr>cmd|res)"
+    r"(?:, n\(s\)=(?P<ns>\d))?(?:, n\(r\)=(?P<nr>\d))?(?:, (?P<pf>[pf])=(?P<pfv>\d))?"
+    r"(?:, pid=0x\w+)?\)(?P<text>.*)$")
+LEVEL = re.compile(r"^(?P<call>\S+) audio level = (?P<lvl>\d+)\((?P<m>\d+)/(?P<s>\d+)\)")
+DROP = re.compile(r"Running this as root|requires only privileges|^\s*[0-9a-f]{3}:  |"
+                  r"Found left-over process|usually indicates unclean|Audio input level is too")
+USB = re.compile(r"usb \S+: .*(error|not accepting|unable to enumerate)|USB disconnect|"
+                 r"cp210x.*disconnected|new full-speed USB|cp210x converter now attached", re.I)
+
+
+class Paint:
+    def __init__(self, on: bool):
+        self.on = on
+
+    def __call__(self, text: str, code: str) -> str:
+        return f"\033[{code}m{text}\033[0m" if self.on else text
+
+
+def level_colour(lvl: int) -> str:
+    if 35 <= lvl <= 80:
+        return "32"
+    if 20 <= lvl < 35 or 80 < lvl <= 100:
+        return "33"
+    return "31"
+
+
+class Session:
+    def __init__(self, start: float):
+        self.start, self.end = start, start
+        self.tx = self.rx = self.retries = self.rej = 0
+        self.polls = self.answered = self.unanswered = 0
+        self.levels: list[int] = []
+        self.usb = 0
+        self.peer = ""
+
+    def busy(self) -> bool:
+        return bool(self.tx or self.rx or self.usb)
+
+
+class Watch:
+    def __init__(self, paint: Paint, width: int):
+        self.p, self.width = paint, width
+        self.sess: Session | None = None
+        self.outstanding: list[int] = []  # n(s) the node sent that the caller hasn't confirmed
+        self.poll_at: float | None = None
+        self.level: tuple[int, str] | None = None
+
+    # ---- output ---------------------------------------------------------
+    def emit(self, ts: float, tag: str, code: str, text: str) -> None:
+        stamp = datetime.fromtimestamp(ts).strftime("%H:%M:%S.") + f"{int(ts * 10) % 10}"
+        head = f"{stamp} {tag:<5} "
+        room = max(20, self.width - len(head))
+        if len(text) > room:
+            text = text[:room - 1] + "…"
+        print(self.p(head, "2") + self.p(text, code) if code else self.p(head, "2") + text, flush=True)
+
+    def session(self, ts: float) -> Session:
+        if self.sess is None:
+            self.sess = Session(ts)
+        self.sess.end = ts
+        return self.sess
+
+    def summary(self, ts: float | None = None) -> None:
+        s = self.sess
+        if s is None or not s.busy():
+            self.sess = None
+            return
+        self.check_poll(ts or s.end, final=True)
+        lv = (f"{min(s.levels)}-{max(s.levels)} (avg {sum(s.levels) // len(s.levels)})"
+              if s.levels else "none heard")
+        bad = s.retries or s.unanswered or s.rej or s.usb
+        verdict = self.p("PROBLEMS", "1;31") if bad else self.p("CLEAN", "1;32")
+        dur = int(s.end - s.start)
+        print(self.p("-" * min(self.width, 72), "2"))
+        print(f"SESSION {s.peer or '?'}  {dur // 60}:{dur % 60:02d}  {verdict}")
+        print(f"  frames  TX {s.tx}  RX {s.rx}   retries {s.retries}   REJ {s.rej}")
+        print(f"  polls   {s.polls}  answered {s.answered}  unanswered {s.unanswered}")
+        print(f"  levels  {lv}   USB problems {s.usb}")
+        print(self.p("-" * min(self.width, 72), "2"), flush=True)
+        self.sess, self.outstanding, self.poll_at = None, [], None
+
+    # ---- polls ------------------------------------------------------------
+    def check_poll(self, now: float, final: bool = False) -> None:
+        if self.poll_at is not None and (now - self.poll_at >= POLL_WAIT or final):
+            if self.sess:
+                self.sess.unanswered += 1
+            at = min(now, self.poll_at + POLL_WAIT)
+            self.emit(at, "POLL", "1;33", f"no answer to the node's poll within {int(at - self.poll_at)} s: "
+                      "the node isn't hearing the caller")
+            self.poll_at = None
+
+    # ---- input ------------------------------------------------------------
+    def line(self, ts: float, msg: str, kernel: bool) -> None:
+        msg = msg.rstrip()
+        if not msg or DROP.search(msg):
+            return
+        self.check_poll(ts)
+        if kernel:
+            if USB.search(msg):
+                bad = not re.search(r"new full-speed|now attached", msg)
+                if bad and self.sess:
+                    self.sess.usb += 1
+                self.emit(ts, "USB", "1;31" if bad else "33", msg)
+            elif "mkiss" in msg:
+                self.emit(ts, "NODE", "36", msg)
+            return
+        if m := LEVEL.match(msg):
+            if self.level:
+                self.emit(ts, "LVL", level_colour(self.level[0]), f"{self.level[1]} level {self.level[0]} (not decoded)")
+            self.level = (int(m["lvl"]), m["call"])
+            return
+        if m := FRAME.match(msg):
+            self.frame(ts, m)
+            return
+        if "Invalid transmit channel" in msg:
+            self.emit(ts, "WARN", "1;31", msg + "  (mkiss CRC mode: needs kissparms -c 1)")
+        elif re.search(r"(Started|Stopped|Stopping) qcts-|Deactivated|terminating|accept error|"
+                       r"AX\.25 .*qcts-line|bound to device|Main process exited|Failed", msg):
+            self.emit(ts, "NODE", "35", msg)
+            if re.search(r"Stopped qcts-direwolf|qcts-direwolf.service: Deactivated|Started qcts-direwolf", msg):
+                self.summary(ts)  # the node went down: close any session it cut short
+
+    def frame(self, ts: float, m: re.Match) -> None:
+        tx = m["chan"].endswith("L")
+        ftype, ns, nr = m["type"], m["ns"], m["nr"]
+        pf = f" {m['pf']}=1" if m["pfv"] == "1" else ""
+        seq = "".join(f" {k}={v}" for k, v in (("ns", ns), ("nr", nr)) if v is not None)
+        text = m["text"].replace("<0x0d>", "⏎").replace("<0x20>", " ")
+        body = f"{m['src']}>{m['dst']} {ftype} {m['cr']}{seq}{pf}  {text}".rstrip()
+        if ftype == "DM" and self.sess is None:  # a late "disconnected" after the session ended
+            self.emit(ts, "TX" if tx else "RX", "2", body)
+            return
+        s = self.session(ts)
+        if ftype == "SABM" and not tx:
+            if s.busy() and s.peer and s.peer != m["src"]:
+                self.summary(ts)
+                s = self.session(ts)
+            s.peer, self.outstanding, self.poll_at = m["src"], [], None
+        if tx:
+            s.tx += 1
+            tag, code = "TX", "32"
+            if ftype == "I" and ns is not None:
+                if int(ns) in self.outstanding:
+                    s.retries += 1
+                    tag, code = "RETRY", "1;31"
+                else:
+                    self.outstanding.append(int(ns))
+            if m["cr"] == "cmd" and m["pfv"] == "1":
+                s.polls += 1
+                self.poll_at = ts
+                if ftype in ("RR", "RNR"):
+                    tag, code = "POLL", "1;33"
+            if ftype == "REJ":
+                s.rej += 1
+                tag, code = "REJ", "1;31"
+            self.emit(ts, tag, code, body)
+        else:
+            s.rx += 1
+            if not s.peer:
+                s.peer = m["src"]
+            lvl = ""
+            if self.level:
+                s.levels.append(self.level[0])
+                lvl = self.p(f"lvl {self.level[0]:>3} ", level_colour(self.level[0]))
+                self.level = None
+            if nr is not None:
+                n = int(nr)
+                if n in self.outstanding:
+                    while self.outstanding and self.outstanding[0] != n:
+                        self.outstanding.pop(0)
+                else:
+                    self.outstanding = []
+            if m["cr"] == "res" and m["pfv"] == "1" and self.poll_at is not None:
+                s.answered += 1
+                self.poll_at = None
+            code = "1;31" if ftype in ("REJ", "FRMR") else "36"
+            if ftype == "REJ":
+                s.rej += 1
+            self.emit(ts, "RX", "", lvl + self.p(body, code))
+        if ftype == "DM" or (ftype == "UA" and getattr(self, "_disc", False)):
+            self._disc = False
+            self.summary(ts)
+        elif ftype == "DISC":
+            self._disc = True
+
+
+# ---- sources -----------------------------------------------------------------
+def journal_cmd(kernel: bool, follow: bool, since: str | None, until: str | None) -> list[str]:
+    cmd = ["journalctl", "-o", "json", "--no-pager"]
+    cmd += ["-k"] if kernel else [a for u in UNITS for a in ("-u", u)]
+    if follow:
+        cmd += ["-f", "-n0"]
+    if since:
+        cmd += ["--since", since]
+    if until:
+        cmd += ["--until", until]
+    return cmd
+
+
+def parse(raw: str, kernel: bool):
+    try:
+        e = json.loads(raw)
+    except ValueError:
+        return None
+    msg = e.get("MESSAGE", "")
+    if isinstance(msg, list):  # non-UTF-8 messages come as byte arrays
+        msg = bytes(msg).decode("latin-1")
+    if not isinstance(msg, str):
+        return None
+    return int(e.get("__REALTIME_TIMESTAMP", "0")) / 1e6, msg, kernel
+
+
+def header(p: Paint) -> None:
+    def run(*cmd: str) -> str:
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return ""
+
+    def state(u: str) -> str:
+        a, e = run("systemctl", "is-active", u), run("systemctl", "is-enabled", u)
+        return p(a or "?", "32" if a == "active" else "33") + f" ({e or '?'} at boot)"
+
+    print(p("QCTS-WATCH  Queen City node monitor", "1"), datetime.now().strftime("%Y-%m-%d %H:%M"))
+    for u in UNITS:
+        print(f"  {u:<14} {state(u)}")
+    win = "/proc/sys/net/ax25/ax0/standard_window_size"
+    port = f"ax0 up, window {open(win).read().strip()}" if os.path.exists(win) else "ax0 down"
+    try:
+        conf = open("/etc/qcts/direwolf.conf").read()
+        tune = "  ".join(f"{k} {v}" for k, v in re.findall(r"^(TXDELAY|TXTAIL)\s+(\d+)", conf, re.M))
+    except OSError:
+        tune = "direwolf.conf unreadable"
+    print(f"  port           {port}    modem {tune}")
+    cards = open("/proc/asound/cards").read() if os.path.exists("/proc/asound/cards") else ""
+    dig = "USB Audio Device" in cards and os.path.exists("/dev/ttyUSB0")
+    mix = run("amixer", "-c", "Device", "sget", "Mic")
+    agc = run("amixer", "-c", "Device", "sget", "Auto Gain Control")
+    cap = re.search(r"Capture (\d+) \[\d+%\] \[([-\d.]+dB)\]", mix)
+    agc_on = re.search(r"\[(on|off)\]", agc.splitlines()[-1]) if agc else None
+    digi = (f"capture {cap[1]} ({cap[2]})  AGC {agc_on[1] if agc_on else '?'}" if cap else "")
+    print(f"  digirig        {p('present', '32') if dig else p('MISSING', '1;31')}  {digi}")
+    print(p("  RX/TX frames, LVL audio, POLL/RETRY/REJ problems, USB drops. Ctrl-C for a summary.", "2"),
+          flush=True)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--since", help="replay from this time (journalctl syntax, e.g. -30min)")
+    ap.add_argument("--until", help="replay up to this time")
+    ap.add_argument("--no-color", action="store_true")
+    ap.add_argument("--raw", action="store_true", help="also print every journal line unfiltered")
+    argv = sys.argv[1:]  # let "--since -30min" through (argparse reads "-30min" as a flag)
+    for i, a in enumerate(argv[:-1]):
+        if a in ("--since", "--until") and argv[i + 1].startswith("-"):
+            argv[i:i + 2] = [f"{a}={argv[i + 1]}"]
+    args = ap.parse_args(argv)
+    paint = Paint(sys.stdout.isatty() and not args.no_color and os.environ.get("TERM") != "dumb")
+    width = shutil.get_terminal_size((100, 24)).columns
+    w = Watch(paint, width)
+    follow = not (args.since or args.until)
+    header(paint)
+
+    if not follow:  # replay: read both journals, merge by time
+        events = []
+        for kernel in (False, True):
+            out = subprocess.run(journal_cmd(kernel, False, args.since, args.until),
+                                 capture_output=True, text=True).stdout
+            events += [e for e in (parse(l, kernel) for l in out.splitlines()) if e]
+        for ts, msg, kernel in sorted(events, key=lambda e: e[0]):
+            if args.raw:
+                print(paint(f"  raw: {msg}", "2"))
+            w.line(ts, msg, kernel)
+        w.summary()
+        return
+
+    q: queue.Queue = queue.Queue()
+    procs = []
+    for kernel in (False, True):
+        pr = subprocess.Popen(journal_cmd(kernel, True, None, None), stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        procs.append(pr)
+
+        def pump(pr=pr, kernel=kernel):
+            for raw in pr.stdout:
+                if e := parse(raw, kernel):
+                    q.put(e)
+        threading.Thread(target=pump, daemon=True).start()
+    try:
+        while True:
+            try:
+                ts, msg, kernel = q.get(timeout=1)
+            except queue.Empty:
+                w.check_poll(time.time())
+                continue
+            if args.raw:
+                print(paint(f"  raw: {msg}", "2"))
+            w.line(ts, msg, kernel)
+    except KeyboardInterrupt:
+        print()
+        w.summary(time.time())
+    finally:
+        for pr in procs:
+            pr.terminate()
+
+
+if __name__ == "__main__":
+    main()

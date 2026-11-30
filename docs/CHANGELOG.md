@@ -32,6 +32,7 @@
   - Save and resume worked over the air: `C` restored the game saved when test 1 disconnected.
 - **No empty frame after the goodbye.** On quit, the frontend sent an extra frame holding only a line break. Now it adds one only if the reply doesn't already end with one.
 - **`1w` walks like `w1`.** `L` prints directions as `1W`, and a player typed that on air and got "Huh?". Moves accept the number first in exploring and in combat.
+- **`qcts-watch`** (`deploy/pi-os`, installed to `/usr/local/bin`): a live test monitor for a second terminal. It shows frames heard and sent, audio levels, unanswered polls, retries, REJ, USB drops and mkiss CRC warnings, with a CLEAN/PROBLEMS summary per session. `--since`/`--until` replays a past test. Checked against today's three on-air tests: it reproduces the audit counts.
 - **Receive levels are visible again.** direwolf runs with `-q d` instead of `-q hd`, which had hidden the `audio level` line the README tells you to use.
 - **Saves are no longer world-writable.** The `qcts-line` wrapper now sets `umask 027`; the game had inherited umask 0 from ax25d.
 - `install.sh` precompiles the game. `install-station.sh` keeps a tuned `direwolf.conf` (the new template goes to `direwolf.conf.new`).

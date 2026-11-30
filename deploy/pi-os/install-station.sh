@@ -36,6 +36,7 @@ sed "s/YOURCALL/$CALL/g" "$HERE/axports" > /etc/ax25/axports
 sed "s/YOURCALL/$CALL/g" "$HERE/ax25d.conf" > /etc/ax25/ax25d.conf
 install -m 644 "$HERE/qcts-direwolf.service" "$HERE/qcts-ax25.service" /etc/systemd/system/
 install -m 755 "$HERE/qcts-on" "$HERE/qcts-off" /usr/local/sbin/
+install -m 755 "$HERE/qcts-watch" /usr/local/bin/
 
 # the game user needs no audio or serial access; direwolf runs as root via systemd
 if command -v systemctl >/dev/null && [ -d /run/systemd/system ]; then
