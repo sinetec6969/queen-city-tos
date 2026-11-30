@@ -11,6 +11,11 @@
 - **No recovery after a modem crash.** When direwolf crashed and systemd restarted it, the AX.25 side stayed down. Now `qcts-ax25` `BindsTo=` the modem, and the modem `Wants=` it, so they go down and come back together. Recovery took about 13 s in the lab, and a game in progress saved on the way down.
 - **Restarting only `qcts-ax25` failed.** direwolf holds both ends of its pty, so the port stays attached and a second kissattach fails with "tcgetattr: Inappropriate ioctl". The unit now reuses the attached port.
 - **TXDELAY is set in `direwolf.conf` only.** Removed `kissparms`, which overrode it on every start, so tuning the file did nothing.
+- **First on-air test: the node couldn't answer a connect.** The kernel's mkiss starts in CRC "auto" mode and sends its first frames as SMACK and FlexNet (KISS channels 8 and 2). direwolf drops both as "Invalid transmit channel", so the UA to the caller's SABM and the first chunk of the title screen never went out. `qcts-ax25` now runs `kissparms -c 1 -p radio` (CRC none, no timing flags). The pty-pair lab couldn't catch this, because the relay passed any channel byte through.
+- **First on-air bench session (2026-11-30, 145.670 MHz, Low power).** With the fix, a station connected and got the title screen, the profile screen and its replies, then disconnected cleanly, and `qcts-off` stopped everything.
+  - On the first try, the Digirig dropped off USB (`error -71`) the moment the node transmitted, with the HT's antenna inches from the Pi. After moving the antenna away, there were no USB errors at all. Keep the antenna a few feet from the Pi and Digirig.
+  - Receive level: Digirig capture at 4/35 (-8 dB) with AGC off gives `audio level` about 55. Saved with `alsactl store`.
+  - Still to tune: after most long replies the node had to poll (`RR p=1`) before the caller's acknowledgement got through.
 - **Receive levels are visible again.** direwolf runs with `-q d` instead of `-q hd`, which had hidden the `audio level` line the README tells you to use.
 - **Saves are no longer world-writable.** The `qcts-line` wrapper now sets `umask 027`; the game had inherited umask 0 from ax25d.
 - `install.sh` precompiles the game. `install-station.sh` keeps a tuned `direwolf.conf` (the new template goes to `direwolf.conf.new`).
