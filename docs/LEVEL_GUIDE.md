@@ -32,6 +32,8 @@ Same game and same saves format, but typed commands instead of keys. Saves are p
 
 **Line-mode map symbols:** `@` you · `#` wall · `$` things to search · `o` objects to examine · `N` people · `T` terminal · enemy letters as above · `+` locked door · `/` `>` exits. `L` names everything with its direction from you, e.g. `Closet $ 1N 4E`.
 
+**New player?** [PACKET_QUICKSTART.md](PACKET_QUICKSTART.md) is a spoiler-light guide to connecting and the first five minutes.
+
 **Airtime:** ordinary replies are 50–250 bytes (1–3 s at 1200 baud). The map (~300 bytes) only appears when you arrive somewhere (off with `BRIEF`) or type `M`. First-time tips and hack dumps are the biggest sends (up to ~900 bytes, ~8 s).
 
 ---

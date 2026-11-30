@@ -106,6 +106,8 @@ socat TCP-LISTEN:7300,reuseaddr,fork EXEC:"python -m tos.line N0CALL --eol crlf 
 telnet localhost 7300                       # ...or feel 1200 baud for yourself
 ```
 
+New to the game? [`docs/PACKET_QUICKSTART.md`](docs/PACKET_QUICKSTART.md) shows how to connect, the commands, and a real transcript of the first five minutes.
+
 To run a real node (Raspberry Pi OS + direwolf + `ax25d`, set up for a Digirig and a Baofeng), see [`deploy/pi-os/`](deploy/pi-os/README.md). It includes a bench checklist and a one-command transmitter kill switch. You're the control operator, so read the Part 97 notes in there before you key up.
 
 ## How it's put together
