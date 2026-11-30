@@ -642,6 +642,26 @@ def test_output_fits_ax25_mtu():
     assert max(len(c) for c in sent) <= 64 and out.chunk == 64
 
 
+def test_frames_end_on_line_breaks():
+    """Each AX.25 write ends on a line break when one fits. Packet Commander showed 128-byte
+    frames cut mid-word ('Aim 3 Range' / 'd hit chance.') as separate messages on air."""
+    import tos.line.__main__ as M
+    sent, real = [], M.os.write
+    def write(fd, data):
+        sent.append(bytes(data))
+        return len(data)
+    M.os.write = write
+    try:
+        out = M.Out(b"\r", 0)
+        text = "\n".join(f"line {i:02d} " + "z" * 40 for i in range(12)) + "\nprompt>"
+        out.write(text)
+    finally:
+        M.os.write = real
+    assert b"".join(sent) == text.replace("\n", "\r").encode() + b" "
+    assert max(len(c) for c in sent) <= 128
+    assert all(c.endswith(b"\r") for c in sent[:-1]), sent
+
+
 def test_lockon_menu_fits_80_columns():
     """The Lock-On parts menu ran past 100 columns for 4-part enemies (found by fuzzing).
     Every enemy's menu must fit WIDTH without splitting a part, and show the real AP cost."""

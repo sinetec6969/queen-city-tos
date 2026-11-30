@@ -16,6 +16,15 @@
   - On the first try, the Digirig dropped off USB (`error -71`) the moment the node transmitted, with the HT's antenna inches from the Pi. After moving the antenna away, there were no USB errors at all. Keep the antenna a few feet from the Pi and Digirig.
   - Receive level: Digirig capture at 4/35 (-8 dB) with AGC off gives `audio level` about 55. Saved with `alsactl store`.
   - Still to tune: after most long replies the node had to poll (`RR p=1`) before the caller's acknowledgement got through.
+- **Why the test station (UV-Pro + iOS Packet Commander) saw partial screens.** The caller's sequence numbers show it received every frame the node sent, so RF wasn't losing anything:
+  - The kernel AX.25 window defaults to **2** frames (axports' window column doesn't set it). A 3-frame screen sent 2 frames and then waited for an ack.
+  - The node never heard a standalone ack. It sent 7 `RR p=1` polls with no answer, and the only acks that arrived came with the caller's next typed command. So every screen's ending showed up one command late. Likely cause: the caller answers while the Baofeng is still switching back to receive.
+  - The game wrote 128-byte chunks regardless of line breaks, and Packet Commander shows each frame as its own message, so text was cut mid-word.
+  - **Fixes:**
+    - `qcts-ax25` sets `standard_window_size` to 7.
+    - direwolf `TXTAIL` 10 → 3 (30 ms), so the node unkeys sooner.
+    - The line frontend ends every frame on a line break when one fits. New test: `test_frames_end_on_line_breaks`.
+    - On the calling station, raise its TX delay so its ack doesn't arrive while the node's radio is still turning around.
 - **Receive levels are visible again.** direwolf runs with `-q d` instead of `-q hd`, which had hidden the `audio level` line the README tells you to use.
 - **Saves are no longer world-writable.** The `qcts-line` wrapper now sets `umask 027`; the game had inherited umask 0 from ax25d.
 - `install.sh` precompiles the game. `install-station.sh` keeps a tuned `direwolf.conf` (the new template goes to `direwolf.conf.new`).

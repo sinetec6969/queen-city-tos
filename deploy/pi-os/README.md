@@ -87,6 +87,7 @@ Menu numbers are from the BTECH BF-F8HP PRO manual (2025). Get there with Menu, 
    - Start at 40 (400 ms).
    - If the other side misses the start of your frames, go up in steps of 5.
    - If it's solid, try going down. Baofeng HTs are slow to switch from TX to RX.
+   - **Watch for `RR cmd, p=1` from the node with no reply.** That means the node isn't hearing the caller's acks, and screens arrive with their ends missing until the caller types again. Usually the caller answers before the Baofeng is back on receive: raise the **caller's** TX delay (e.g. 300–500 ms in its app or TNC). If the caller's TX light never flashes after a node burst, its software isn't answering polls at all.
 4. Play to the first save, `BYE`, reconnect, and check it resumes.
 5. Pull the other station's power mid-game, reconnect, and check progress was kept.
    - No disconnect reaches the node, so it holds the session until the kernel's link check gives up: about **5 minutes** (T3 = 300 s). The no-RF lab measured 5 min 12 s, and the game saved then.

@@ -63,6 +63,12 @@ class Out:
         i = 0
         while i < len(data):
             piece = data[i:i + self.chunk]
+            if i + len(piece) < len(data):
+                # End each frame on a line break when one fits: chat-style packet apps
+                # (Packet Commander) show every frame as its own message.
+                cut = piece.rfind(self.eol)
+                if cut > 0:
+                    piece = piece[:cut + len(self.eol)]
             try:
                 n = os.write(1, piece)
             except OSError as e:

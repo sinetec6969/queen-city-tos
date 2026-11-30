@@ -23,6 +23,10 @@ ExecStartPre=/bin/sh -c 'if grep -qx 3 /sys/class/net/*/type; then echo "AX.25 p
 # "Invalid transmit channel", so the UA to a caller's connect never goes out. Only -c:
 # any timing flag here would override TXDELAY from direwolf.conf.
 ExecStartPre=/usr/sbin/kissparms -c 1 -p radio
+# Window 7. The kernel default is 2 frames before waiting for an ack (axports "window"
+# doesn't set it), so a 3-frame screen sent its tail only after the caller's next command
+# when the caller's acks weren't heard. 7 x paclen 128 covers most replies in one key-up.
+ExecStartPre=/bin/sh -c 'for d in /proc/sys/net/ax25/*/standard_window_size; do echo 7 > "$d"; done'
 ExecStart=/usr/sbin/ax25d -l
 ExecStopPost=-/usr/bin/pkill -x kissattach
 Restart=on-failure
